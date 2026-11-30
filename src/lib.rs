@@ -253,6 +253,7 @@ mod timestamp;
 mod write;
 
 // Public exported symbols.
+pub use constant::TIMESTAMP_WRITE_BUFFER_MIN_SIZE;
 pub use error::{CastError, PartsError, TimestampOpError};
 pub use format::{Format, Precision, Timezone};
 pub use parts::TimestampParts;

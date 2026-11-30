@@ -11,30 +11,32 @@ const STR_DOUBLE_DIGIT: &[&[u8; 2]; 100] = &[
 ];
 const STR_DOUBLE_DIGIT_SPACE_PADDED: &[&[u8; 2]; 10] = &[b" 0", b" 1", b" 2", b" 3", b" 4", b" 5", b" 6", b" 7", b" 8", b" 9"];
 
-const WRITE_BUFFER_MAX_SIZE: usize = 64;
-
 /// A compact write buffer for timestamp output, intended for stack allocation.
 ///
 /// Note that, for performance reasons, no operations for this struct perform
 /// index bound nor capacity checks, and will panic if used outside their
-/// documented envelope.
-pub struct Buffer {
-	buf: [u8; WRITE_BUFFER_MAX_SIZE],
+/// documented envelope; the provided buffer should have enough capacity
+/// to serialize any required formats.
+pub struct Buffer<'s> {
+	buf: &'s mut [u8],
 	idx: usize,
 }
 
-impl Buffer {
-	pub fn new() -> Self {
-		Self {
-			buf: [0; WRITE_BUFFER_MAX_SIZE],
-			idx: 0,
-		}
+impl<'i> Buffer<'i> {
+	pub fn new(buf: &'i mut [u8]) -> Self {
+		Self { buf, idx: 0 }
 	}
 
 	#[cfg(test)]
 	/// Returns the [`Buffer`] contents as a [`&str`].
 	pub fn as_str(&self) -> &str {
 		str::from_utf8(&self.buf[0..self.idx]).expect("invalid string Buffer")
+	}
+
+	/// Returns the current written buffer size.
+	#[inline]
+	pub fn len(&self) -> usize {
+		self.idx
 	}
 
 	/// Serializes a single [`u8`] into the [`Buffer`].
@@ -251,9 +253,12 @@ impl Buffer {
 mod test {
 	use super::*;
 
+	use crate::constant::TIMESTAMP_WRITE_BUFFER_MIN_SIZE;
+
 	#[test]
 	fn basic() {
-		let mut buf = Buffer::new();
+		let mut dummy_buf = [0_u8; TIMESTAMP_WRITE_BUFFER_MIN_SIZE];
+		let mut buf = Buffer::new(&mut dummy_buf);
 
 		buf.u8(b'a');
 		buf.u8(b'B');
@@ -268,7 +273,8 @@ mod test {
 	#[test]
 	fn u8_dec_padded() {
 		for (n, pad, pad_size, want) in [(0, b'0', 2, "00"), (0, b' ', 2, " 0"), (5, b'0', 2, "05"), (5, b' ', 2, " 5"), (99, b'0', 2, "99"), (99, b' ', 2, "99")] {
-			let mut buf = Buffer::new();
+			let mut dummy_buf = [0_u8; TIMESTAMP_WRITE_BUFFER_MIN_SIZE];
+			let mut buf = Buffer::new(&mut dummy_buf);
 
 			buf.u8_dec_padded(n, pad, pad_size);
 			assert_eq!(buf.as_str(), want)
@@ -278,7 +284,9 @@ mod test {
 	#[test]
 	#[should_panic]
 	fn u8_dec_padded_invalid() {
-		let mut buf = Buffer::new();
+		let mut dummy_buf = [0_u8; TIMESTAMP_WRITE_BUFFER_MIN_SIZE];
+		let mut buf = Buffer::new(&mut dummy_buf);
+
 		buf.u8_dec_padded(167, b'0', 2);
 	}
 
@@ -296,7 +304,8 @@ mod test {
 			(9383766512304, "9383766512304"),
 			(u64::MAX, "18446744073709551615"),
 		] {
-			let mut buf = Buffer::new();
+			let mut dummy_buf = [0_u8; TIMESTAMP_WRITE_BUFFER_MIN_SIZE];
+			let mut buf = Buffer::new(&mut dummy_buf);
 
 			buf.u64_dec(n);
 			assert_eq!(buf.as_str(), want)
@@ -324,7 +333,8 @@ mod test {
 			(386217, b'_', 4, "386217"),
 			(386217, b'_', 10, "____386217"),
 		] {
-			let mut buf = Buffer::new();
+			let mut dummy_buf = [0_u8; TIMESTAMP_WRITE_BUFFER_MIN_SIZE];
+			let mut buf = Buffer::new(&mut dummy_buf);
 
 			buf.u64_dec_padded(n, pad, pad_size);
 			assert_eq!(buf.as_str(), want)
@@ -343,7 +353,8 @@ mod test {
 			(u64::MAX as u128 + 9383766512304, "18446753457476063919"),
 			(u128::MAX, "340282366920938463463374607431768211455"),
 		] {
-			let mut buf = Buffer::new();
+			let mut dummy_buf = [0_u8; TIMESTAMP_WRITE_BUFFER_MIN_SIZE];
+			let mut buf = Buffer::new(&mut dummy_buf);
 
 			buf.u128_dec(n);
 			assert_eq!(buf.as_str(), want)

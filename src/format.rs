@@ -3,8 +3,10 @@ use std::io;
 
 use crate::CastError;
 use crate::TimestampParts;
+use crate::constant::TIMESTAMP_WRITE_BUFFER_MIN_SIZE;
 use crate::timestamp::Timestamp;
 use crate::write;
+use crate::write::Buffer;
 
 /// Supported timezones for [`Format`] settings.
 #[derive(Debug, Clone, Eq, PartialEq, Copy, Hash)]
@@ -292,10 +294,9 @@ impl Format {
 		}
 	}
 
-	/// Serializes a [`Timestamp`] as string, into a given [`std::io::Write`].
-	pub fn write<T: io::Write>(&self, out: &mut T, ts: &Timestamp) -> io::Result<()> {
-		let mut buf = write::Buffer::new();
-
+	/// Serializes a [`Timestamp`] as string into a given [`write::Buffer`].
+	#[inline(always)]
+	fn write_to_buffer(&self, buf: &mut Buffer, ts: &Timestamp) -> io::Result<()> {
 		match self {
 			Self::DateTime(Timezone::Utc, pr) => {
 				let parts = TimestampParts::utc(ts);
@@ -675,7 +676,42 @@ impl Format {
 			Self::Timestamp(Precision::Nanoseconds) => buf.u128_dec(ts.as_nanos()),
 		}
 
+		Ok(())
+	}
+
+	/// Serializes a [`Timestamp`] as a string into a given [`std::io::Write`].
+	///
+	/// # Errors
+	///
+	/// Returns a [`io::Error`] upon serialization issues.
+	pub fn write<T: io::Write>(&self, out: &mut T, ts: &Timestamp) -> io::Result<()> {
+		let mut stack_buf = [0_u8; TIMESTAMP_WRITE_BUFFER_MIN_SIZE];
+		let mut buf = write::Buffer::new(&mut stack_buf);
+
+		self.write_to_buffer(&mut buf, ts)?;
 		buf.write(out)
+	}
+
+	/// Serializes a [`Timestamp`] as a string into a given [`&mut [u8]`] buffer, which
+	/// must have enough capacity to contain it. Returns the number of written bytes
+	///
+	/// # Errors
+	///
+	/// Returns a [`io::Error`] of [`io::ErrorKind::StorageFull`] if the destination buffer
+	/// doesn't have enough capacity to contain the output string.
+	pub fn write_to_slice(&self, out: &mut [u8], ts: &Timestamp) -> io::Result<usize> {
+		// fast...
+		if out.len() < TIMESTAMP_WRITE_BUFFER_MIN_SIZE {
+			// ...then slow capacity check, if necessary.
+			let ts_len = self.try_string_len_for(ts).map_err(io::Error::other)?;
+			if out.len() < ts_len {
+				return Err(io::Error::new(io::ErrorKind::StorageFull, "output buffer is too small"));
+			}
+		}
+
+		let mut buf = write::Buffer::new(out);
+		self.write_to_buffer(&mut buf, ts)?;
+		Ok(buf.len())
 	}
 
 	/// Returns the string representation length for a [`Timestamp`] using this [`Format`]
@@ -991,5 +1027,24 @@ mod test_format {
 		assert!(!Format::Iso8601(Timezone::Utc, Precision::Milliseconds).is_integer());
 		assert!(!Format::HTTP.is_integer());
 		assert!(!Format::Rfc7231.is_integer());
+	}
+
+	#[test]
+	fn write_to_slice_ok() {
+		let ts = Timestamp::try_from((2026, 3, 6, 14, 43, 49, 38, 23456)).expect("invalid parts");
+		let format = Format::Rfc3339(Timezone::Utc, Precision::Nanoseconds);
+		let mut out = [0_u8; TIMESTAMP_WRITE_BUFFER_MIN_SIZE];
+
+		let wrote = format.write_to_slice(&mut out, &ts).expect("failed to serialize into slice");
+		assert_eq!(&out[0..wrote], "2026-03-06T14:43:49.038023456Z".as_bytes());
+	}
+
+	#[test]
+	fn write_to_slice_fails() {
+		let ts = Timestamp::try_from((2026, 3, 6, 14, 43, 49, 38, 23456)).expect("invalid parts");
+		let format = Format::Rfc3339(Timezone::Utc, Precision::Nanoseconds);
+		let mut out = [0_u8; 10];
+
+		assert_eq!(format.write_to_slice(&mut out, &ts).expect_err("expected error").kind(), io::ErrorKind::StorageFull);
 	}
 }

@@ -29,6 +29,10 @@ pub const TIMESTAMP_MAX_YEAR: u64 = 584554051223;
 /// This limit is imposed by libc calls using the tm struct.
 pub const TIMESTAMP_MAX_LOCAL_YEAR: u64 = c_bindings::CTmYear::MAX as u64 + U64_TM_YEAR_OFFSET;
 
+/// Minimum buffer size required to serialize [`Timestamp`][crate::Timestamp]s into string, in order to
+/// fit all possible formats.
+pub const TIMESTAMP_WRITE_BUFFER_MIN_SIZE: usize = 64;
+
 /* ----------------------- Dumb conversion constants ----------------------- */
 // these *really* help readability
 

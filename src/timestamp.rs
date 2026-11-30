@@ -438,9 +438,25 @@ impl Timestamp {
 	}
 
 	/// Serializes a string representation into a [`io::Write`],in the given [`Format`].
+	///
+	/// # Errors
+	///
+	/// Returns a [`io::Error`] upon serialization issues.
 	#[inline]
 	pub fn write<T: io::Write>(&self, out: &mut T, format: &Format) -> io::Result<()> {
 		format.write(out, self)
+	}
+
+	/// Serializes a [`Timestamp`] as a string into a given [`&mut [u8]`] buffer, which
+	/// must have enough capacity to contain it. Returns the number of written bytes.
+	///
+	/// # Errors
+	///
+	/// Returns a [`io::Error`] of [`io::ErrorKind::StorageFull`] if the destination buffer
+	/// doesn't have enough capacity to contain the output string.
+	#[inline]
+	pub fn write_to_slice(&self, out: &mut [u8], format: &Format) -> io::Result<usize> {
+		format.write_to_slice(out, self)
 	}
 
 	/// Returns a [`Timestamp`] with a [`time::Duration`] added to the timestamp.
