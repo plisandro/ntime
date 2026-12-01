@@ -4,7 +4,7 @@ A list of important changes for relevant `ntime` releases.
 
 ## Version 1.1.0 (2026-12-01)
 
-  - Improved string serialization performance, across all `Format`s.
+  - Improved string serialization performance across all `Format`s.
   - Add support to serialize `Timestamp`s directly into memory buffers.
 
 ## Version 1.0.0 (2026-11-22)

@@ -11,7 +11,7 @@ than real-world sinks.
 
 ### Version 1.1.0 (2026-12-01)
 
-Support for in-memory timestamp serialization, and improved ovverall performance.
+Support for in-memory timestamp serialization, and improved overall performance.
 
 ```
 Timer precision: 20 ns
